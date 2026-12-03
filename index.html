@@ -1,0 +1,355 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>FRUIT SLASH PRO</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101820;color:white;
+ font-family:Arial,sans-serif;text-align:center;
+}
+header{
+ display:flex;justify-content:space-around;gap:5px;
+ padding:14px 3px;background:#172b38;
+ font-size:14px;font-weight:bold;
+}
+h1{color:#20e3b2;margin:16px 0}
+.modes{display:flex;justify-content:center;gap:12px;padding:12px}
+button{
+ border:0;border-radius:12px;padding:13px 20px;
+ font-size:15px;font-weight:bold;
+}
+.easy{background:#20c997;color:#05291e}
+.hard{background:#ff5252;color:white}
+#game{
+ height:53vh;min-height:300px;position:relative;
+ overflow:hidden;
+ background:radial-gradient(ellipse at center,#426b70,#10232e 75%);
+ border-top:2px solid #20c997;
+ border-bottom:2px solid #20c997;
+}
+.fruit{
+ position:absolute;font-size:58px;
+ transform:translate(-50%,-50%);
+ filter:drop-shadow(0 8px 6px #0009);
+}
+.word{
+ position:absolute;transform:translate(-50%,-50%);
+ font-size:16px;font-weight:bold;color:white;
+ background:#07151ddd;padding:7px 10px;
+ border:1px solid #ffffff66;border-radius:9px;
+ pointer-events:none;letter-spacing:1px;
+}
+#controls{padding:12px}
+input{
+ width:92%;max-width:400px;padding:14px;
+ border:2px solid #20c997;border-radius:12px;
+ text-align:center;font-size:21px;
+}
+#message{margin:12px;color:#ffd43b;font-weight:bold}
+#gameover{
+ display:none;position:absolute;inset:0;
+ background:#000e;z-index:5;
+ align-items:center;justify-content:center;
+ flex-direction:column;
+}
+#gameover h2{color:#ff5252}
+#progress{
+ height:7px;background:#34444b;
+ margin:8px 15px;border-radius:10px;overflow:hidden;
+}
+#bar{height:100%;width:0%;background:#20c997}
+small{color:#b9c9d2}
+</style>
+</head>
+
+<body>
+<h1>🍉 FRUIT SLASH PRO</h1>
+
+<header>
+ <span>Score: <b id="score">0</b></span>
+ <span>❤️ <b id="lives">5</b></span>
+ <span>Level: <b id="level">1</b>/24</span>
+</header>
+
+<div id="progress"><div id="bar"></div></div>
+<small id="rule">1 WORD PER WAVE</small>
+
+<div class="modes">
+ <button class="easy" onclick="startGame('easy')">EASY MODE</button>
+ <button class="hard" onclick="startGame('hard')">HARD MODE</button>
+</div>
+
+<div id="game">
+ <div id="gameover">
+  <h2>GAME OVER!</h2>
+  <h3>Score: <span id="final">0</span></h3>
+  <h3>Best: <span id="best">0</span></h3>
+  <button class="easy" onclick="startGame(mode)">PLAY AGAIN</button>
+ </div>
+</div>
+
+<div id="controls">
+ <input id="typing" type="text"
+ placeholder="Type complete fruit word..."
+ autocomplete="off" autocapitalize="characters">
+ <div id="message">Choose a mode to start!</div>
+ <p>🔥 Combo: <b id="combo">0</b></p>
+ <small>Type the complete word to slice the fruit</small>
+</div>
+
+<script>
+const game=document.getElementById("game");
+const input=document.getElementById("typing");
+
+const fruitList=[
+ {emoji:"🍉",word:"MELON"},
+ {emoji:"🍎",word:"APPLE"},
+ {emoji:"🍊",word:"ORANGE"},
+ {emoji:"🍌",word:"BANANA"},
+ {emoji:"🍍",word:"PINEAPPLE"},
+ {emoji:"🥝",word:"KIWI"},
+ {emoji:"🍓",word:"STRAWBERRY"},
+ {emoji:"🍑",word:"PEACH"},
+ {emoji:"🍇",word:"GRAPE"},
+ {emoji:"🥭",word:"MANGO"},
+ {emoji:"🍒",word:"CHERRY"},
+ {emoji:"🍋",word:"LEMON"}
+];
+
+let score=0,lives=5,level=1,combo=0;
+let progressWords=0;
+let objects=[];
+let playing=false,mode="easy";
+let spawnTimer,animation;
+
+const settings={
+ easy:{spawn:2600,speed:0.12,lives:5},
+ hard:{spawn:1800,speed:0.19,lives:3}
+};
+
+// Words per level
+function wordsPerLevel(){
+ if(level<=5)return 1;
+ if(level<=12)return 2;
+ return 3;
+}
+
+// Five correct words to complete one level
+const wordsToNextLevel=5;
+
+function hud(){
+ document.getElementById("score").textContent=score;
+ document.getElementById("lives").textContent=lives;
+ document.getElementById("level").textContent=level;
+ document.getElementById("combo").textContent=combo;
+
+ let percent=progressWords/wordsToNextLevel*100;
+ document.getElementById("bar").style.width=percent+"%";
+
+ let count=wordsPerLevel();
+ document.getElementById("rule").textContent=
+ count+" WORD"+(count>1?"S":"")+" PER WAVE";
+}
+
+function createWave(){
+ if(!playing)return;
+
+ const count=wordsPerLevel();
+ const positions=count===1?[50]:
+ count===2?[30,70]:[18,50,82];
+
+ let available=fruitList.filter(f=>
+ !objects.some(o=>o.active&&o.key===f.word)
+ );
+
+ for(let i=0;i<count;i++){
+  if(!playing||available.length===0)break;
+
+  let index=Math.floor(Math.random()*available.length);
+  let data=available.splice(index,1)[0];
+
+  createFruit(data,positions[i]);
+ }
+}
+
+function createFruit(data,x){
+ const fruit=document.createElement("div");
+ const word=document.createElement("div");
+
+ fruit.className="fruit";
+ word.className="word";
+
+ fruit.textContent=data.emoji;
+ word.textContent=data.word;
+
+ fruit.style.left=x+"%";
+ word.style.left=x+"%";
+
+ fruit.style.top="105%";
+ word.style.top="91%";
+
+ game.appendChild(fruit);
+ game.appendChild(word);
+
+ let speed=settings[mode].speed*(1+(level-1)*0.035);
+
+ objects.push({
+  fruit,word,key:data.word,
+  y:105,speed,active:true
+ });
+}
+
+function slice(obj){
+ if(!obj.active)return;
+
+ obj.active=false;
+ combo++;
+
+ let points=10+(combo>=3?10:0);
+ score+=points;
+ progressWords++;
+
+ // Level progression
+ if(progressWords>=wordsToNextLevel){
+  progressWords=0;
+
+  if(level<24){
+   level++;
+   document.getElementById("message").textContent=
+   "🎉 LEVEL "+level+" UNLOCKED!";
+  }else{
+   document.getElementById("message").textContent=
+   "🏆 YOU COMPLETED ALL 24 LEVELS!";
+  }
+ }
+
+ obj.word.remove();
+ obj.fruit.textContent="💥";
+ obj.fruit.style.fontSize="65px";
+
+ setTimeout(()=>obj.fruit.remove(),300);
+
+ if(progressWords!==0 || level===24){
+  document.getElementById("message").textContent=
+  combo>=3?"🔥 COMBO BONUS! +"+points:
+  "PERFECT SLICE! +"+points;
+ }
+
+ hud();
+}
+
+input.addEventListener("input",()=>{
+ if(!playing)return;
+
+ let typed=input.value.trim().toUpperCase();
+ if(!typed)return;
+
+ let match=objects.find(o=>o.active&&o.key===typed);
+
+ if(match){
+  slice(match);
+  input.value="";
+  return;
+ }
+
+ // Keep incomplete words; clear impossible words
+ let possible=objects.some(o=>
+  o.active&&o.key.startsWith(typed)
+ );
+
+ if(!possible){
+  input.value="";
+  document.getElementById("message").textContent=
+  "WRONG WORD! TRY AGAIN";
+ }
+});
+
+function loop(){
+ if(!playing)return;
+
+ objects.forEach(obj=>{
+  if(!obj.active)return;
+
+  obj.y-=obj.speed;
+
+  obj.fruit.style.top=obj.y+"%";
+  obj.word.style.top=(obj.y-12)+"%";
+
+  if(obj.y < -5){
+   obj.active=false;
+   obj.fruit.remove();
+   obj.word.remove();
+
+   lives--;
+   combo=0;
+   hud();
+
+   document.getElementById("message").textContent=
+   "FRUIT MISSED!";
+
+   if(lives<=0)endGame();
+  }
+ });
+
+ objects=objects.filter(o=>o.active);
+
+ if(playing)animation=requestAnimationFrame(loop);
+}
+
+function startGame(selected){
+ clearInterval(spawnTimer);
+ cancelAnimationFrame(animation);
+
+ objects.forEach(o=>{
+  o.fruit.remove();
+  o.word.remove();
+ });
+
+ objects=[];
+ score=0;
+ lives=settings[selected].lives;
+ level=1;
+ combo=0;
+ progressWords=0;
+ mode=selected;
+ playing=true;
+
+ hud();
+
+ document.getElementById("gameover").style.display="none";
+ document.getElementById("message").textContent=
+ mode.toUpperCase()+" MODE STARTED!";
+
+ input.value="";
+ input.focus();
+
+ createWave();
+
+ spawnTimer=setInterval(createWave,settings[mode].spawn);
+ loop();
+}
+
+function endGame(){
+ playing=false;
+ clearInterval(spawnTimer);
+ cancelAnimationFrame(animation);
+
+ let best=Number(localStorage.getItem("fruitBest")||0);
+
+ if(score>best){
+  best=score;
+  localStorage.setItem("fruitBest",best);
+ }
+
+ document.getElementById("final").textContent=score;
+ document.getElementById("best").textContent=best;
+ document.getElementById("gameover").style.display="flex";
+}
+</script>
+</body>
+</html>
+ EOF
