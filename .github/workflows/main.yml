@@ -30,7 +30,7 @@ jobs:
       - name: Install Android SDK
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37" "platform-tools"
+          sdkmanager --channel=3 "platforms;android-37" "platform-tools"
 
       - name: Install Node
         uses: actions/setup-node@v4
